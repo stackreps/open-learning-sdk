@@ -1,0 +1,26 @@
+[
+  {
+    "id": "geography-001",
+    "question": "What is the capital of Austria?",
+    "answer": "Vienna",
+    "tags": ["geography"]
+  },
+  {
+    "id": "biology-001",
+    "question": "What is the function of mitochondria?",
+    "answer": "They generate most of the cell's ATP.",
+    "tags": ["biology"]
+  },
+  {
+    "id": "math-001",
+    "question": "What is 7 times 8?",
+    "answer": "56",
+    "tags": ["math"]
+  },
+  {
+    "id": "chemistry-001",
+    "question": "What is the chemical symbol for sodium?",
+    "answer": "Na",
+    "tags": ["chemistry"]
+  }
+]

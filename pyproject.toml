@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "stackreps-open-learning"
+description = "Lightweight, offline utilities for Active Recall and Spaced Repetition."
+readme = "README.md"
+requires-python = ">=3.11"
+authors = [{ name = "Stackreps GmbH" }]
+keywords = ["active-recall", "education", "flashcards", "learning", "spaced-repetition"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Education",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Topic :: Education",
+]
+dependencies = []
+dynamic = ["version"]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[project.urls]
+Homepage = "https://www.stackreps.com"
+Repository = "https://github.com/stackreps/open-learning-sdk"
+
+[tool.setuptools.dynamic]
+version = { attr = "stackreps_learning.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
