@@ -3,8 +3,8 @@
 Thank you for your interest in the Stackreps Open Learning SDK. Bug reports, ideas
 and questions are welcome as GitHub issues.
 
-The project does not have a license yet. Please open an issue before you prepare a
-pull request, so that the terms are clear before you invest time.
+For larger changes, please open an issue before you prepare a pull request.
+Contributions are accepted under the project's [MIT License](LICENSE).
 
 ## Development setup
 

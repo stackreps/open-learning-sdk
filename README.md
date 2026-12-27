@@ -6,6 +6,7 @@
 ![Version 0.1.0a1](https://img.shields.io/badge/version-0.1.0a1-blue)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Status: early alpha](https://img.shields.io/badge/status-early%20alpha-orange)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 *Early Alpha · v0 · Under Development*
 
@@ -210,9 +211,10 @@ security concerns as described in [SECURITY.md](SECURITY.md).
 
 ## License
 
-A license has not been selected yet. Until one is added to this repository, no
-license to use, modify or redistribute the code is granted beyond what GitHub's
-terms and applicable law allow.
+This SDK is available under the [MIT License](LICENSE).
+
+The license covers the contents of this repository only. It does not grant rights
+to the commercial Stackreps products or to Stackreps names, logos and trademarks.
 
 ## About Stackreps
 

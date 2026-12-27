@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,6 +7,8 @@ name = "stackreps-open-learning"
 description = "Lightweight, offline utilities for Active Recall and Spaced Repetition."
 readme = "README.md"
 requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [{ name = "Stackreps GmbH" }]
 keywords = ["active-recall", "education", "flashcards", "learning", "spaced-repetition"]
 classifiers = [
