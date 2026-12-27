@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Study plan preview that estimates future repetitions, assuming `GOOD` ratings
+- MIT License
+
 ## 0.1.0a1
 
 First experimental alpha.

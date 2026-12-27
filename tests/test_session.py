@@ -12,6 +12,7 @@ from stackreps_learning import (
     LearningSession,
     Progress,
     Rating,
+    RepetitionParameters,
     ReviewState,
     SessionError,
     ValidationError,
@@ -187,6 +188,17 @@ def test_progress_forecast_and_plan(clock):
     assert plan.days[0].new_item_ids == ("b",)
 
 
+def test_preview_uses_session_parameters_without_changing_the_session(clock):
+    parameters = RepetitionParameters(good_interval=timedelta(days=2))
+    session = LearningSession(ITEMS, parameters=parameters, clock=clock)
+    before = session.to_json()
+    preview = session.preview_study_plan(days=7, max_new_per_day=2)
+    reviews = [day.review_item_ids for day in preview.days]
+    # "a" starts on the first day and "b" on the second; intervals are 2, 4, ... days.
+    assert reviews == [(), (), ("a",), ("b",), (), (), ("a",)]
+    assert session.to_json() == before
+
+
 def test_naive_clock_is_rejected():
     session = LearningSession(ITEMS, clock=lambda: datetime(2030, 1, 1))
     with pytest.raises(ValidationError, match="timezone-aware"):
@@ -313,4 +325,5 @@ def test_interactive_example_saves_progress(tmp_path):
 def test_distribution_example():
     output = run_example("study_distribution.py")
     assert output.count("10 new items") == 10
+    assert "2030-01-04:  7 new,  8 reviews" in output
     assert "Not enough capacity for 20 items." in output

@@ -1,6 +1,11 @@
 """Lightweight, offline building blocks for Active Recall and Spaced Repetition."""
 
-from .distribution import StudyDay, StudyPlan, create_study_plan
+from .distribution import (
+    StudyDay,
+    StudyPlan,
+    create_study_plan,
+    preview_study_plan,
+)
 from .models import (
     LearningItem,
     Rating,
@@ -42,5 +47,6 @@ __all__ = [
     "items_to_json",
     "next_state",
     "overdue_reviews",
+    "preview_study_plan",
     "scheduled_reviews",
 ]

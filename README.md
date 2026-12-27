@@ -56,6 +56,8 @@ continuous improvement.
   for upcoming days
 - **Study plans:** new items spread evenly over the available days, with a clear
   report of anything that does not fit
+- **Plan preview:** an estimate of future repetitions, assuming every card is
+  rated `GOOD`
 - **Progress and storage:** learning state per item, with validated JSON import
   and export
 
@@ -123,6 +125,19 @@ for day in plan.days:
 
 print(plan.unassigned_item_ids)  # items that did not fit
 ```
+
+Before any card has been rated, a plan only contains the first appearance of new
+items. Preview the repetitions that are likely to follow:
+
+```python
+preview = session.preview_study_plan(days=30, max_new_per_day=10)
+
+for day in preview.days:
+    print(day.day, len(day.new_item_ids), "new,", len(day.review_item_ids), "reviews")
+```
+
+The preview assumes that every card is studied on its planned day and rated
+`GOOD`. Your real ratings will change the dates.
 
 More examples from the repository:
 

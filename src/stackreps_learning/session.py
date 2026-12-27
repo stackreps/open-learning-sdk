@@ -9,7 +9,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from .distribution import StudyPlan, create_study_plan, validate_states
+from .distribution import (
+    StudyPlan,
+    create_study_plan,
+    preview_study_plan,
+    validate_states,
+)
 from .models import (
     LearningItem,
     Rating,
@@ -157,6 +162,21 @@ class LearningSession:
             days=days,
             max_new_per_day=max_new_per_day,
             states=self.states,
+        )
+
+    def preview_study_plan(self, *, days: int, max_new_per_day: int) -> StudyPlan:
+        """Return the study plan including estimated future repetitions.
+
+        The estimate assumes that every card is studied on its planned day and
+        rated ``GOOD``. It does not change the session.
+        """
+        return preview_study_plan(
+            self.items,
+            start=self._now(),
+            days=days,
+            max_new_per_day=max_new_per_day,
+            states=self.states,
+            parameters=self._parameters,
         )
 
     def progress(self) -> Progress:

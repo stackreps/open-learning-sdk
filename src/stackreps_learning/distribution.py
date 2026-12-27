@@ -4,16 +4,19 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from .models import (
     LearningItem,
+    Rating,
     ReviewState,
     ValidationError,
     require_int,
+    to_utc,
     validate_items,
 )
-from .scheduler import forecast_reviews
+from .repetition import DEFAULT_PARAMETERS, RepetitionParameters, next_state
+from .scheduler import forecast_reviews, scheduled_reviews
 
 
 @dataclass(frozen=True)
@@ -76,6 +79,55 @@ def create_study_plan(
         )
         position += count
     return StudyPlan(tuple(plan_days), tuple(new_ids[position:]))
+
+
+def preview_study_plan(
+    items: Iterable[LearningItem],
+    *,
+    start: datetime,
+    days: int,
+    max_new_per_day: int,
+    states: Iterable[ReviewState] = (),
+    parameters: RepetitionParameters = DEFAULT_PARAMETERS,
+) -> StudyPlan:
+    """Extend a study plan with the repetitions that are likely to follow.
+
+    The preview assumes that every item is studied on its planned day and rated
+    ``GOOD``. Each item appears at most once per day. Real ratings lead to other
+    dates, so the result is an estimate. The given states are not changed.
+    """
+    items = validate_items(items)
+    simulated = {state.item_id: state for state in validate_states(items, states)}
+    plan = create_study_plan(
+        items,
+        start=start,
+        days=days,
+        max_new_per_day=max_new_per_day,
+        states=simulated.values(),
+    )
+    start = to_utc(start, "start")
+
+    preview_days = []
+    for index, planned in enumerate(plan.days):
+        study_time = start + timedelta(days=index)
+        due = [
+            (state, max(state.next_review, study_time))
+            for state in scheduled_reviews(simulated.values())
+            if state.next_review and state.next_review.date() <= planned.day
+        ]
+        new = [(ReviewState(item_id), study_time) for item_id in planned.new_item_ids]
+        for state, review_time in due + new:
+            simulated[state.item_id] = next_state(
+                state, Rating.GOOD, review_time, parameters
+            )
+        preview_days.append(
+            StudyDay(
+                day=planned.day,
+                review_item_ids=tuple(state.item_id for state, _ in due),
+                new_item_ids=planned.new_item_ids,
+            )
+        )
+    return StudyPlan(tuple(preview_days), plan.unassigned_item_ids)
 
 
 def validate_states(
