@@ -11,6 +11,7 @@ from .models import (
     Rating,
     ReviewState,
     ValidationError,
+    items_from_csv,
     items_from_json,
     items_to_json,
 )
@@ -43,6 +44,7 @@ __all__ = [
     "create_study_plan",
     "due_reviews",
     "forecast_reviews",
+    "items_from_csv",
     "items_from_json",
     "items_to_json",
     "next_state",

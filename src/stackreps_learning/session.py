@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -24,6 +25,7 @@ from .models import (
     parse_json,
     parse_timestamp,
     require_int,
+    require_text,
     to_utc,
     validate_items,
 )
@@ -67,11 +69,23 @@ def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _validate_tags(tags: Iterable[str]) -> frozenset[str]:
+    if isinstance(tags, str):
+        raise ValidationError("tags must be a collection of strings, not a string")
+    result = tuple(tags)
+    if not result:
+        raise ValidationError("tags must not be empty")
+    for tag in result:
+        require_text(tag, "tag")
+    return frozenset(result)
+
+
 class LearningSession:
     """Guides a learner through due reviews first and new items second.
 
     ``max_reviews`` optionally limits how many cards are reviewed before
-    ``next_card`` returns None. ``clock`` returns the current time as a
+    ``next_card`` returns None. ``tags`` optionally restricts ``next_card`` to
+    items with at least one of the given tags. ``clock`` returns the current time as a
     timezone-aware datetime. Replace it to get reproducible results in tests.
     """
 
@@ -81,6 +95,7 @@ class LearningSession:
         states: Iterable[ReviewState] = (),
         *,
         max_reviews: int | None = None,
+        tags: Iterable[str] | None = None,
         parameters: RepetitionParameters = DEFAULT_PARAMETERS,
         clock: Callable[[], datetime] = _utc_now,
     ) -> None:
@@ -92,10 +107,12 @@ class LearningSession:
         if max_reviews is not None:
             require_int(max_reviews, "max_reviews", minimum=1)
         self._remaining_reviews = max_reviews
+        self._tags = None if tags is None else _validate_tags(tags)
         self._parameters = parameters
         self._clock = clock
         self._current_id: str | None = None
         self._answer_revealed = False
+        self._undo_state: ReviewState | None = None
 
     @property
     def items(self) -> tuple[LearningItem, ...]:
@@ -107,6 +124,25 @@ class LearningSession:
         """The review state of every item, in item order."""
         return tuple(self._states.values())
 
+    def add_items(self, items: Iterable[LearningItem]) -> None:
+        """Add new items. Nothing is added if any ID is already in use."""
+        new_items = tuple(items)
+        validate_items((*self.items, *new_items))
+        for item in new_items:
+            self._items[item.id] = item
+            self._states[item.id] = ReviewState(item.id)
+
+    def remove_item(self, item_id: str) -> None:
+        """Remove an item together with its review state."""
+        if item_id not in self._items:
+            raise ValidationError(f"unknown item id: {item_id!r}")
+        del self._items[item_id], self._states[item_id]
+        if self._current_id == item_id:
+            self._current_id = None
+            self._answer_revealed = False
+        if self._undo_state and self._undo_state.item_id == item_id:
+            self._undo_state = None
+
     def next_card(self) -> Card | None:
         """Return the next card, or None if nothing is due or the limit is reached.
 
@@ -117,8 +153,7 @@ class LearningSession:
             self._answer_revealed = False
         if self._current_id is None:
             return None
-        item = self._items[self._current_id]
-        return Card(id=item.id, question=item.question, tags=item.tags)
+        return self._card(self._current_id)
 
     def reveal_answer(self) -> str:
         """Return the answer to the current card."""
@@ -132,12 +167,30 @@ class LearningSession:
         if not self._answer_revealed:
             raise SessionError("reveal the answer before rating the card")
         state = next_state(self._states[item_id], rating, self._now(), self._parameters)
+        self._undo_state = self._states[item_id]
         self._states[item_id] = state
         if self._remaining_reviews is not None:
             self._remaining_reviews -= 1
         self._current_id = None
         self._answer_revealed = False
         return state
+
+    def undo_review(self) -> Card:
+        """Take back the most recent review so that the card can be rated again.
+
+        The card becomes the current one, with its answer already revealed. Only
+        one review can be undone, and only within the same session object.
+        """
+        if self._undo_state is None:
+            raise SessionError("there is no review to undo")
+        item_id = self._undo_state.item_id
+        self._states[item_id] = self._undo_state
+        self._undo_state = None
+        if self._remaining_reviews is not None:
+            self._remaining_reviews += 1
+        self._current_id = item_id
+        self._answer_revealed = True
+        return self._card(item_id)
 
     def due(self) -> tuple[ReviewState, ...]:
         """Return reviews that are due now, including overdue ones."""
@@ -220,6 +273,7 @@ class LearningSession:
         text: str,
         *,
         max_reviews: int | None = None,
+        tags: Iterable[str] | None = None,
         parameters: RepetitionParameters = DEFAULT_PARAMETERS,
         clock: Callable[[], datetime] = _utc_now,
     ) -> LearningSession:
@@ -241,6 +295,7 @@ class LearningSession:
             [LearningItem.from_dict(entry) for entry in data["items"]],
             [ReviewState.from_dict(entry) for entry in data["states"]],
             max_reviews=max_reviews,
+            tags=tags,
             parameters=parameters,
             clock=clock,
         )
@@ -248,8 +303,14 @@ class LearningSession:
         return session
 
     def save(self, path: str | Path) -> None:
-        """Write the exported session to a local UTF-8 file."""
-        Path(path).write_text(self.to_json(), encoding="utf-8")
+        """Write the exported session to a local UTF-8 file.
+
+        An existing file is only replaced once the new one is complete.
+        """
+        path = Path(path)
+        temporary = path.with_name(path.name + ".tmp")
+        temporary.write_text(self.to_json(), encoding="utf-8")
+        os.replace(temporary, path)
 
     @classmethod
     def load(
@@ -257,13 +318,18 @@ class LearningSession:
         path: str | Path,
         *,
         max_reviews: int | None = None,
+        tags: Iterable[str] | None = None,
         parameters: RepetitionParameters = DEFAULT_PARAMETERS,
         clock: Callable[[], datetime] = _utc_now,
     ) -> LearningSession:
         """Restore a session from a local UTF-8 file."""
         text = Path(path).read_text(encoding="utf-8")
         return cls.from_json(
-            text, max_reviews=max_reviews, parameters=parameters, clock=clock
+            text,
+            max_reviews=max_reviews,
+            tags=tags,
+            parameters=parameters,
+            clock=clock,
         )
 
     def _now(self) -> datetime:
@@ -272,10 +338,15 @@ class LearningSession:
     def _select_next_id(self) -> str | None:
         if self._remaining_reviews == 0:
             return None
-        due = self.due()
-        if due:
-            return due[0].item_id
-        return next((s.item_id for s in self.states if s.is_new), None)
+        new = (state for state in self.states if state.is_new)
+        for state in (*self.due(), *new):
+            if self._tags is None or self._tags & set(self._items[state.item_id].tags):
+                return state.item_id
+        return None
+
+    def _card(self, item_id: str) -> Card:
+        item = self._items[item_id]
+        return Card(id=item.id, question=item.question, tags=item.tags)
 
     def _require_current_id(self) -> str:
         if self._current_id is None:

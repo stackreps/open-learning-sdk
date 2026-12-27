@@ -16,6 +16,7 @@ from stackreps_learning import (
     ReviewState,
     SessionError,
     ValidationError,
+    items_from_csv,
     items_from_json,
     items_to_json,
 )
@@ -101,6 +102,41 @@ def test_invalid_items_json(text):
         items_from_json(text)
 
 
+def test_items_from_csv():
+    text = (
+        "\ufeffid,question,answer,tags\r\n"
+        'a,"One, two?","Line 1\nLine 2",x | y\r\n'
+        "\r\n"
+        "b,Question,Answer,\r\n"
+    )
+    assert items_from_csv(text) == (
+        LearningItem("a", "One, two?", "Line 1\nLine 2", ("x", "y")),
+        LearningItem("b", "Question", "Answer"),
+    )
+    assert items_from_csv("answer; id; question\nA, B;a;Q") == (
+        LearningItem("a", "Q", "A, B"),
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("", "missing fields"),
+        ("id,question\na,Q", "missing fields"),
+        ("id,question,answer,extra\na,Q,A,1", "unknown fields"),
+        ("id,id,question,answer\na,a,Q,A", "duplicate columns"),
+        ("id,question,answer\na,Q", "line 2: wrong number"),
+        ("id,question,answer\na,Q,A,B", "line 2: wrong number"),
+        ("id,question,answer\na,Q,A\nb,Q,", "line 3: answer must"),
+        ('id,question,answer\na,Q,"A', "line 2"),
+        ("id,question,answer\na,Q,A\na,Q,A", "duplicate item id"),
+    ],
+)
+def test_invalid_items_csv(text, message):
+    with pytest.raises(ValidationError, match=message):
+        items_from_csv(text)
+
+
 # Active Recall workflow
 
 
@@ -175,6 +211,82 @@ def test_session_can_be_limited(clock):
             LearningSession(ITEMS, max_reviews=limit)
 
 
+def test_session_can_be_restricted_to_tags(clock):
+    session = LearningSession([*ITEMS[::-1]], tags=["tag", "other"], clock=clock)
+    assert answer(session, Rating.AGAIN) == "a"
+    assert session.next_card() is None
+    clock.now += timedelta(hours=1)
+    assert session.next_card().id == "a"
+
+    restored = LearningSession.from_json(session.to_json(), tags=["x"], clock=clock)
+    assert len(restored.items) == 2
+    assert restored.next_card() is None
+    for tags in ("tag", [], [""], [1]):
+        with pytest.raises(ValidationError, match="tag"):
+            LearningSession(ITEMS, tags=tags)
+
+
+def test_add_items_keeps_progress(clock):
+    session = LearningSession(ITEMS[:1], clock=clock)
+    answer(session, Rating.GOOD)
+    state = session.states[0]
+    session.add_items(ITEMS[1:])
+    assert session.items == ITEMS
+    assert session.states == (state, ReviewState("b"))
+    assert session.next_card().id == "b"
+
+
+def test_add_items_is_all_or_nothing(clock):
+    session = LearningSession(ITEMS[:1], clock=clock)
+    with pytest.raises(ValidationError, match="duplicate"):
+        session.add_items([ITEMS[1], ITEMS[0]])
+    assert session.items == ITEMS[:1]
+
+
+def test_remove_item(clock):
+    session = LearningSession(ITEMS, clock=clock)
+    answer(session, Rating.GOOD)
+    session.next_card()
+    session.remove_item("b")
+    assert session.items == ITEMS[:1]
+    assert session.next_card() is None
+    session.remove_item("a")
+    assert session.states == ()
+    with pytest.raises(SessionError, match="undo"):
+        session.undo_review()
+    with pytest.raises(ValidationError, match="unknown"):
+        session.remove_item("a")
+
+
+def test_undo_review(clock):
+    session = LearningSession(ITEMS, max_reviews=1, clock=clock)
+    before = session.states
+    card = session.next_card()
+    session.reveal_answer()
+    session.review(Rating.EASY)
+    assert session.next_card() is None
+
+    assert session.undo_review() == card
+    assert session.states == before
+    assert session.review(Rating.HARD).interval == timedelta(days=1)
+    assert session.next_card() is None
+
+
+def test_undo_replaces_the_open_card_and_works_only_once(clock):
+    session = LearningSession(ITEMS, clock=clock)
+    with pytest.raises(SessionError, match="undo"):
+        session.undo_review()
+    answer(session, Rating.GOOD)
+    assert session.next_card().id == "b"
+    assert session.undo_review().id == "a"
+    with pytest.raises(SessionError, match="undo"):
+        session.undo_review()
+    session.review(Rating.GOOD)
+    assert session.next_card().id == "b"
+    with pytest.raises(SessionError, match="reveal"):
+        session.review(Rating.GOOD)
+
+
 def test_progress_forecast_and_plan(clock):
     session = LearningSession(ITEMS, clock=clock)
     answer(session, Rating.AGAIN)
@@ -220,7 +332,9 @@ def test_save_and_restore(clock, tmp_path):
     clock.now += timedelta(microseconds=123)
     answer(session, Rating.HARD)
     path = tmp_path / "session.json"
+    path.write_text("old", encoding="utf-8")
     session.save(path)
+    assert list(tmp_path.iterdir()) == [path]
 
     restored = LearningSession.load(path, clock=clock)
     assert restored.items == session.items

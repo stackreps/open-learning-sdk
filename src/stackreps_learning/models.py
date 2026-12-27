@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import csv
+import io
 import json
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -166,6 +168,43 @@ def items_from_json(text: str) -> tuple[LearningItem, ...]:
     if not isinstance(data, list):
         raise ValidationError("learning items must be a JSON array")
     return validate_items(LearningItem.from_dict(entry) for entry in data)
+
+
+def items_from_csv(text: str) -> tuple[LearningItem, ...]:
+    """Read learning items from CSV text with a header row.
+
+    The columns ``id``, ``question`` and ``answer`` are required. The optional
+    ``tags`` column separates several tags with ``|``. Columns may be separated
+    by commas or, as in some spreadsheet exports, by semicolons.
+    """
+    text = text.removeprefix("\ufeff")
+    header = text.partition("\n")[0]
+    delimiter = ";" if ";" in header and "," not in header else ","
+    reader = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter, strict=True)
+    items = []
+    try:
+        columns = [column.strip() for column in next(reader, [])]
+        check_fields(
+            dict.fromkeys(columns),
+            "CSV header",
+            required={"id", "question", "answer"},
+            optional={"tags"},
+        )
+        if len(set(columns)) != len(columns):
+            raise ValidationError("CSV header has duplicate columns")
+        for row in reader:
+            if not row:
+                continue
+            if len(row) != len(columns):
+                raise ValidationError("wrong number of columns")
+            values = dict(zip(columns, row, strict=True))
+            tags = values.pop("tags", "").split("|")
+            items.append(
+                LearningItem(**values, tags=tuple(t.strip() for t in tags if t.strip()))
+            )
+    except (ValidationError, csv.Error) as error:
+        raise ValidationError(f"CSV line {reader.line_num}: {error}") from error
+    return validate_items(items)
 
 
 def items_to_json(items: Iterable[LearningItem]) -> str:
