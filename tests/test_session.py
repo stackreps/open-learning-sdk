@@ -426,6 +426,18 @@ def test_quickstart_example_matches_readme():
     assert "Next review:" in output
 
 
+@pytest.mark.parametrize("name", ["README.md", "docs/guide.md"])
+def test_documented_python_code_runs(name, monkeypatch, tmp_path):
+    text = (ROOT / name).read_text(encoding="utf-8")
+    blocks = re.findall(r"```python\n(.*?)```", text, re.DOTALL)
+    assert blocks
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("builtins.input", lambda prompt="": "")
+    namespace = {}
+    for block in blocks:
+        exec(block, namespace)
+
+
 def test_interactive_example_saves_progress(tmp_path):
     state_file = str(tmp_path / "progress.json")
     output = run_example(

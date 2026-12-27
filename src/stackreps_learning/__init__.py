@@ -25,7 +25,7 @@ from .scheduler import (
 )
 from .session import Card, LearningSession, Progress, SessionError
 
-__version__ = "0.1.0a1"
+__version__ = "0.1.0a2"
 
 __all__ = [
     "DEFAULT_PARAMETERS",

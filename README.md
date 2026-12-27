@@ -3,7 +3,7 @@
 **Building the foundations for the future of learning.**
 
 [![Tests](https://github.com/stackreps/open-learning-sdk/actions/workflows/tests.yml/badge.svg)](https://github.com/stackreps/open-learning-sdk/actions/workflows/tests.yml)
-![Version 0.1.0a1](https://img.shields.io/badge/version-0.1.0a1-blue)
+![Version 0.1.0a2](https://img.shields.io/badge/version-0.1.0a2-blue)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Status: early alpha](https://img.shields.io/badge/status-early%20alpha-orange)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
@@ -46,20 +46,20 @@ continuous improvement.
 
 ## Available Features
 
-- **Learning items:** questions and answers with optional tags, validated on
-  creation
+- **Learning items:** questions and answers with optional tags, created in Python or
+  imported from JSON and CSV
 - **Active Recall sessions:** show the question, reveal the answer on request,
-  then rate your recall as `AGAIN`, `HARD`, `GOOD` or `EASY`
+  then rate your recall as `AGAIN`, `HARD`, `GOOD` or `EASY`, with undo for mistakes
 - **Spaced Repetition:** transparent review intervals with configurable
   parameters
-- **Scheduling:** due and overdue reviews, optional session limits and a forecast
-  for upcoming days
-- **Study plans:** new items spread evenly over the available days, with a clear
-  report of anything that does not fit
-- **Plan preview:** an estimate of future repetitions, assuming every card is
-  rated `GOOD`
+- **Scheduling:** due and overdue reviews, a forecast for upcoming days, and sessions
+  limited by number of reviews or by tag
+- **Study plans:** new items spread evenly over the available days, optional
+  review-only days, an estimate of future repetitions and a clear report of anything
+  that does not fit
 - **Progress and storage:** learning state per item, with validated JSON import
   and export
+- **Command line:** study and plan with your own card files
 
 Everything runs locally and offline. There are no runtime dependencies, accounts,
 API keys or telemetry.
@@ -108,30 +108,13 @@ if card:
 `next_card()` returns overdue and due reviews first, then new items. It returns
 `None` when nothing is due right now.
 
-Save and restore a session:
+Save your progress, load it again and preview the workload of the next days:
 
 ```python
 session.save("progress.json")
 session = LearningSession.load("progress.json")
-```
 
-Spread new items over several days:
-
-```python
-plan = session.study_plan(days=10, max_new_per_day=10)
-
-for day in plan.days:
-    print(day.day, day.review_item_ids, day.new_item_ids)
-
-print(plan.unassigned_item_ids)  # items that did not fit
-```
-
-Before any card has been rated, a plan only contains the first appearance of new
-items. Preview the repetitions that are likely to follow:
-
-```python
-preview = session.preview_study_plan(days=30, max_new_per_day=10)
-
+preview = session.preview_study_plan(days=14, max_new_per_day=10)
 for day in preview.days:
     print(day.day, len(day.new_item_ids), "new,", len(day.review_item_ids), "reviews")
 ```
@@ -139,12 +122,16 @@ for day in preview.days:
 The preview assumes that every card is studied on its planned day and rated
 `GOOD`. Your real ratings will change the dates.
 
-More examples from the repository:
+The [user guide](docs/guide.md) explains all features, and the
+[examples](examples) folder contains complete scripts.
+
+## Command Line
+
+Study your own cards from a JSON or CSV file without writing code:
 
 ```shell
-python examples/quickstart.py
-python examples/interactive_learning.py
-python examples/study_distribution.py
+stackreps-learning study examples/sample_cards.csv --progress progress.json
+stackreps-learning plan examples/sample_cards.csv --days 14 --new-per-day 5
 ```
 
 ## How Scheduling Works
