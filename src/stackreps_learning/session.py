@@ -151,9 +151,12 @@ class LearningSession:
         """List scheduled reviews for the next days, starting today (UTC)."""
         return forecast_reviews(self.states, self._now(), days)
 
-    def study_plan(self, *, days: int, max_new_per_day: int) -> StudyPlan:
+    def study_plan(
+        self, *, days: int, max_new_per_day: int, review_only_days: int = 0
+    ) -> StudyPlan:
         """Spread the remaining new items over days, starting today (UTC).
 
+        The last ``review_only_days`` of the plan are kept free of new items.
         The plan is a suggestion. ``next_card`` does not enforce it.
         """
         return create_study_plan(
@@ -161,10 +164,13 @@ class LearningSession:
             start=self._now(),
             days=days,
             max_new_per_day=max_new_per_day,
+            review_only_days=review_only_days,
             states=self.states,
         )
 
-    def preview_study_plan(self, *, days: int, max_new_per_day: int) -> StudyPlan:
+    def preview_study_plan(
+        self, *, days: int, max_new_per_day: int, review_only_days: int = 0
+    ) -> StudyPlan:
         """Return the study plan including estimated future repetitions.
 
         The estimate assumes that every card is studied on its planned day and
@@ -175,6 +181,7 @@ class LearningSession:
             start=self._now(),
             days=days,
             max_new_per_day=max_new_per_day,
+            review_only_days=review_only_days,
             states=self.states,
             parameters=self._parameters,
         )

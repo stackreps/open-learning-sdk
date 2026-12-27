@@ -14,6 +14,7 @@ from stackreps_learning import (
 )
 
 NOW = datetime(2030, 1, 1, 12, 0, tzinfo=timezone.utc)
+PLANNERS = pytest.mark.parametrize("planner", [create_study_plan, preview_study_plan])
 
 
 def make_items(count):
@@ -50,6 +51,15 @@ def test_uneven_distribution(count, days, expected):
     assert plan.has_sufficient_capacity
 
 
+@PLANNERS
+def test_review_only_days_have_no_new_items(planner):
+    options = {"start": NOW, "days": 6, "max_new_per_day": 2, "review_only_days": 3}
+    plan = planner(make_items(5), **options)
+    assert new_counts(plan) == [2, 2, 1, 0, 0, 0]
+    assert plan.has_sufficient_capacity
+    assert planner(make_items(8), **options).unassigned_item_ids == ("6", "7")
+
+
 def test_insufficient_capacity_is_reported_without_losing_items():
     items = make_items(10)
     plan = create_study_plan(items, start=NOW, days=2, max_new_per_day=3)
@@ -70,9 +80,6 @@ def test_reviews_are_independent_and_never_assigned_as_new():
     )
     assert [day.review_item_ids for day in plan.days] == [("1",), ("0",)]
     assert [day.new_item_ids for day in plan.days] == [("2",), ("3",)]
-
-
-PLANNERS = pytest.mark.parametrize("planner", [create_study_plan, preview_study_plan])
 
 
 @PLANNERS
@@ -150,6 +157,8 @@ def test_preview_uses_utc_days():
         {"days": 0},
         {"max_new_per_day": 0},
         {"max_new_per_day": 1.5},
+        {"review_only_days": -1},
+        {"review_only_days": 1},
         {"start": datetime(2030, 1, 1)},
         {"states": [ReviewState("unknown")]},
         {"states": [ReviewState("0"), ReviewState("0")]},

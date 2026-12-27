@@ -47,11 +47,13 @@ def create_study_plan(
     start: datetime,
     days: int,
     max_new_per_day: int,
+    review_only_days: int = 0,
     states: Iterable[ReviewState] = (),
 ) -> StudyPlan:
     """Spread new items evenly over the available days.
 
-    Items keep their input order, and daily counts differ by at most one.
+    Items keep their input order, and daily counts differ by at most one. The
+    last ``review_only_days`` of the plan are kept free of new items.
     Reviews that are already scheduled are listed separately and do not use up
     ``max_new_per_day``. New items beyond the total capacity are reported in
     ``StudyPlan.unassigned_item_ids``.
@@ -59,17 +61,23 @@ def create_study_plan(
     items = validate_items(items)
     require_int(days, "days", minimum=1)
     require_int(max_new_per_day, "max_new_per_day", minimum=1)
+    require_int(review_only_days, "review_only_days")
+    if review_only_days >= days:
+        raise ValidationError("review_only_days must be less than days")
     states = validate_states(items, states)
 
     reviewed_ids = {state.item_id for state in states if not state.is_new}
     new_ids = [item.id for item in items if item.id not in reviewed_ids]
-    assigned_count = min(len(new_ids), days * max_new_per_day)
-    per_day, remainder = divmod(assigned_count, days)
+    new_item_days = days - review_only_days
+    assigned_count = min(len(new_ids), new_item_days * max_new_per_day)
+    per_day, remainder = divmod(assigned_count, new_item_days)
 
     plan_days = []
     position = 0
     for index, forecast in enumerate(forecast_reviews(states, start, days)):
-        count = per_day + (1 if index < remainder else 0)
+        count = 0
+        if index < new_item_days:
+            count = per_day + (1 if index < remainder else 0)
         plan_days.append(
             StudyDay(
                 day=forecast.day,
@@ -87,6 +95,7 @@ def preview_study_plan(
     start: datetime,
     days: int,
     max_new_per_day: int,
+    review_only_days: int = 0,
     states: Iterable[ReviewState] = (),
     parameters: RepetitionParameters = DEFAULT_PARAMETERS,
 ) -> StudyPlan:
@@ -103,6 +112,7 @@ def preview_study_plan(
         start=start,
         days=days,
         max_new_per_day=max_new_per_day,
+        review_only_days=review_only_days,
         states=simulated.values(),
     )
     start = to_utc(start, "start")
